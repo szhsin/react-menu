@@ -1,4 +1,12 @@
-import { useState, useRef, useContext, useEffect, useMemo, useImperativeHandle } from 'react';
+import {
+  useState,
+  useRef,
+  useContext,
+  useEffect,
+  useMemo,
+  useCallback,
+  useImperativeHandle
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
   useBEM,
@@ -19,6 +27,7 @@ import {
   subMenuClass,
   menuItemClass,
   isMenuOpen,
+  noScrollFocus,
   withHovering,
   SettingsContext,
   MenuListContext,
@@ -56,17 +65,17 @@ export const SubMenu = withHovering(
     const [mouseOver, mouseOverStart, mouseOverEnd] = useMouseOver(isHovering);
     const { state } = stateProps;
     const isDisabled = !!disabled;
-    const isOpen = !isDisabled && isMenuOpen(state);
+    const isOpen = isMenuOpen(state);
     const containerRef = useRef(null);
     const [timerId] = useState({ v: 0 });
 
-    const stopTimer = () => {
+    const stopTimer = useCallback(() => {
       submenuCtx.off();
       if (timerId.v) {
         clearTimeout(timerId.v);
         timerId.v = 0;
       }
-    };
+    }, [submenuCtx, timerId]);
 
     const openMenu = (...args) => {
       stopTimer();
@@ -149,12 +158,26 @@ export const SubMenu = withHovering(
     useEffect(() => {
       // Don't set focus when parent menu is closed, otherwise focus will be lost
       // and onBlur event will be fired with relatedTarget setting as null.
-      if (!isDisabled && isHovering && isParentOpen) {
+      if (isHovering && isParentOpen) {
         itemRef.current.focus();
       } else {
         toggleMenu(false);
       }
-    }, [isDisabled, isHovering, isParentOpen, toggleMenu, itemRef]);
+    }, [isHovering, isParentOpen, toggleMenu, itemRef]);
+    useEffect(() => {
+      if (!isDisabled) return;
+      // Cancel a pending open which was scheduled before the submenu was disabled
+      stopTimer();
+      // A disabled submenu cannot stay hovered; unsetting hover also closes it (effect above)
+      if (isHovering) {
+        // Focus may be inside the submenu which is closing, so keep it within the menu.
+        // Check against the root menu as a submenu rendered via portal is outside its parent menu.
+        if (rootMenuRef.current.contains(document.activeElement)) {
+          parentMenuRef.current.focus(noScrollFocus);
+        }
+        dispatch(HoverActionTypes.UNSET, itemRef.current);
+      }
+    }, [isDisabled, isHovering, stopTimer, rootMenuRef, parentMenuRef, dispatch, itemRef]);
 
     useImperativeHandle(instanceRef, () => ({
       openMenu: (...args) => {
@@ -238,7 +261,7 @@ export const SubMenu = withHovering(
           {useMemo(() => safeCall(label, modifiers), [label, modifiers])}
         </div>
 
-        {state && !isDisabled && getMenuList()}
+        {state && getMenuList()}
       </li>
     );
   }
