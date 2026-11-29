@@ -1,5 +1,13 @@
 import { createRef, useState, useEffect } from 'react';
-import { Menu, MenuItem, MenuRadioGroup, FocusableItem, MenuButton, SubMenu } from './entry';
+import {
+  Menu,
+  MenuItem,
+  MenuHeader,
+  MenuRadioGroup,
+  FocusableItem,
+  MenuButton,
+  SubMenu
+} from './entry';
 import { fireEvent, waitFor, screen, act } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import * as utils from './utils';
@@ -443,6 +451,92 @@ describe('Submenu becomes disabled after being rendered', () => {
     utils.expectMenuToBeOpen(false, menuOptions);
     utils.expectToBeDisabled(submenuItem, true);
     expect(screen.getByRole('button')).toHaveFocus();
+  });
+
+  test('Focus is not moved when it is outside the submenu', () => {
+    const getMenu = (disabled) => (
+      <Menu menuButton={<MenuButton>Menu</MenuButton>}>
+        <MenuHeader>
+          <input data-testid="input" />
+        </MenuHeader>
+        <SubMenu label="Submenu" disabled={disabled}>
+          <MenuItem>First</MenuItem>
+        </SubMenu>
+      </Menu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    utils.clickMenuButton();
+    const submenuItem = utils.queryMenuItem('Submenu');
+    fireEvent.keyDown(utils.queryMenu(menuOptions), { key: 'ArrowDown' });
+    expect(submenuItem).toHaveFocus();
+
+    // Submenu item stays hovered when focus moves to a non-item element in the menu
+    const input = screen.getByTestId('input');
+    act(() => input.focus());
+    utils.expectMenuItemToBeHover(submenuItem, true);
+
+    rerender(getMenu(true));
+    utils.expectMenuItemToBeHover(submenuItem, false);
+    expect(input).toHaveFocus();
+    utils.expectMenuToBeOpen(true, menuOptions);
+  });
+
+  test('Pending hover of a sibling item is not cancelled', async () => {
+    const getMenu = (disabled) => (
+      <Menu menuButton={<MenuButton>Menu</MenuButton>} submenuCloseDelay={100}>
+        <SubMenu label="Submenu">
+          <MenuItem>First</MenuItem>
+        </SubMenu>
+        <SubMenu label="Other" disabled={disabled}>
+          <MenuItem>Second</MenuItem>
+        </SubMenu>
+        <MenuItem>One</MenuItem>
+      </Menu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    utils.clickMenuButton();
+    fireEvent.click(utils.queryMenuItem('Submenu'));
+    utils.expectMenuToBeOpen(true, submenuOptions);
+
+    // Hovering a sibling item is delayed while a submenu is open
+    const item = utils.queryMenuItem('One');
+    fireEvent.pointerMove(item);
+    utils.expectMenuItemToBeMouseOver(item, true);
+
+    rerender(getMenu(true));
+    await waitFor(() => utils.expectMenuItemToBeHover(item, true));
+    await waitFor(() => utils.expectMenuToBeOpen(false, submenuOptions));
+  });
+
+  test('Pending open delayed by another open submenu is cancelled', async () => {
+    const onChange = jest.fn();
+    const getMenu = (disabled) => (
+      <Menu menuButton={<MenuButton>Menu</MenuButton>} submenuOpenDelay={0} submenuCloseDelay={100}>
+        <SubMenu label="Submenu">
+          <MenuItem>First</MenuItem>
+        </SubMenu>
+        <SubMenu label="Other" disabled={disabled} onMenuChange={onChange}>
+          <MenuItem>Second</MenuItem>
+        </SubMenu>
+      </Menu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    utils.clickMenuButton();
+    fireEvent.click(utils.queryMenuItem('Submenu'));
+    utils.expectMenuToBeOpen(true, submenuOptions);
+
+    // Hovering another submenu item is delayed while a submenu is open
+    const otherItem = utils.queryMenuItem('Other');
+    fireEvent.pointerMove(otherItem);
+
+    rerender(getMenu(true));
+    await utils.delayFor(250);
+    utils.expectMenuToBeInTheDocument(false, { name: 'Other' });
+    expect(otherItem).toHaveAttribute('tabindex', '-1');
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 

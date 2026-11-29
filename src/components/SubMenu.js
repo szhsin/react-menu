@@ -1,12 +1,4 @@
-import {
-  useState,
-  useRef,
-  useContext,
-  useEffect,
-  useMemo,
-  useCallback,
-  useImperativeHandle
-} from 'react';
+import { useState, useRef, useContext, useEffect, useMemo, useImperativeHandle } from 'react';
 import { createPortal } from 'react-dom';
 import {
   useBEM,
@@ -67,15 +59,17 @@ export const SubMenu = withHovering(
     const isDisabled = !!disabled;
     const isOpen = isMenuOpen(state);
     const containerRef = useRef(null);
+    const focusWithin = useRef(false);
+    const disabledRef = useRef(isDisabled);
     const [timerId] = useState({ v: 0 });
 
-    const stopTimer = useCallback(() => {
+    const stopTimer = () => {
       submenuCtx.off();
       if (timerId.v) {
         clearTimeout(timerId.v);
         timerId.v = 0;
       }
-    }, [submenuCtx, timerId]);
+    };
 
     const openMenu = (...args) => {
       stopTimer();
@@ -87,6 +81,8 @@ export const SubMenu = withHovering(
       !isHovering && !isDisabled && dispatch(HoverActionTypes.SET, itemRef.current);
 
     const delayOpen = (delay) => {
+      // The submenu might have been disabled after this delayed call was scheduled
+      if (disabledRef.current) return;
       setHover();
       if (!openTrigger) timerId.v = setTimeout(() => batchedUpdates(openMenu), Math.max(delay, 0));
     };
@@ -165,19 +161,20 @@ export const SubMenu = withHovering(
       }
     }, [isHovering, isParentOpen, toggleMenu, itemRef]);
     useEffect(() => {
+      disabledRef.current = isDisabled;
       if (!isDisabled) return;
-      // Cancel a pending open which was scheduled before the submenu was disabled
-      stopTimer();
+      // Cancel a pending open which was scheduled before the submenu was disabled.
+      // Only clear its own timer, as the one in submenuCtx is shared with sibling items
+      // and a delayed call from it is skipped by checking disabledRef.
+      clearTimeout(timerId.v);
+      timerId.v = 0;
       // A disabled submenu cannot stay hovered; unsetting hover also closes it (effect above)
       if (isHovering) {
-        // Focus may be inside the submenu which is closing, so keep it within the menu.
-        // Check against the root menu as a submenu rendered via portal is outside its parent menu.
-        if (rootMenuRef.current.contains(document.activeElement)) {
-          parentMenuRef.current.focus(noScrollFocus);
-        }
+        // Keep focus within the menu if it is inside the submenu which is closing
+        if (focusWithin.current) parentMenuRef.current.focus(noScrollFocus);
         dispatch(HoverActionTypes.UNSET, itemRef.current);
       }
-    }, [isDisabled, isHovering, stopTimer, rootMenuRef, parentMenuRef, dispatch, itemRef]);
+    }, [isDisabled, isHovering, timerId, parentMenuRef, dispatch, itemRef]);
 
     useImperativeHandle(instanceRef, () => ({
       openMenu: (...args) => {
@@ -243,6 +240,9 @@ export const SubMenu = withHovering(
         role={roleNone}
         ref={containerRef}
         onKeyDown={onKeyDownOfRoot}
+        // Focus events bubble through portals, so this also covers a submenu rendered via portal
+        onFocus={() => (focusWithin.current = true)}
+        onBlur={() => (focusWithin.current = false)}
       >
         <div
           role={roleMenuitem}
