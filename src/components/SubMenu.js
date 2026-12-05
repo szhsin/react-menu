@@ -59,7 +59,7 @@ export const SubMenu = withHovering(
     const isDisabled = !!disabled;
     const isOpen = isMenuOpen(state);
     const containerRef = useRef(null);
-    const focusWithin = useRef(false);
+    const focusedRef = useRef(null);
     const disabledRef = useRef(isDisabled);
     const [timerId] = useState({ v: 0 });
 
@@ -81,8 +81,13 @@ export const SubMenu = withHovering(
       !isHovering && !isDisabled && dispatch(HoverActionTypes.SET, itemRef.current);
 
     const delayOpen = (delay) => {
-      // The submenu might have been disabled after this delayed call was scheduled
-      if (disabledRef.current) return;
+      // The submenu might have been disabled after this delayed call was scheduled,
+      // which is then handled in the same way as pointer moving over a disabled item.
+      if (disabledRef.current) {
+        dispatch(HoverActionTypes.RESET);
+        parentMenuRef.current.focus(noScrollFocus);
+        return;
+      }
       setHover();
       if (!openTrigger) timerId.v = setTimeout(() => batchedUpdates(openMenu), Math.max(delay, 0));
     };
@@ -171,7 +176,9 @@ export const SubMenu = withHovering(
       // A disabled submenu cannot stay hovered; unsetting hover also closes it (effect above)
       if (isHovering) {
         // Keep focus within the menu if it is inside the submenu which is closing
-        if (focusWithin.current) parentMenuRef.current.focus(noScrollFocus);
+        if (focusedRef.current === document.activeElement) {
+          parentMenuRef.current.focus(noScrollFocus);
+        }
         dispatch(HoverActionTypes.UNSET, itemRef.current);
       }
     }, [isDisabled, isHovering, timerId, parentMenuRef, dispatch, itemRef]);
@@ -240,9 +247,9 @@ export const SubMenu = withHovering(
         role={roleNone}
         ref={containerRef}
         onKeyDown={onKeyDownOfRoot}
-        // Focus events bubble through portals, so this also covers a submenu rendered via portal
-        onFocus={() => (focusWithin.current = true)}
-        onBlur={() => (focusWithin.current = false)}
+        // Track the last focused element inside the submenu. Focus events are propagated
+        // through portals, so this also covers a submenu rendered via portal.
+        onFocusCapture={(e) => (focusedRef.current = e.target)}
       >
         <div
           role={roleMenuitem}

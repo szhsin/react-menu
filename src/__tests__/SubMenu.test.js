@@ -1,6 +1,7 @@
 import { createRef, useState, useEffect } from 'react';
 import {
   Menu,
+  ControlledMenu,
   MenuItem,
   MenuHeader,
   MenuRadioGroup,
@@ -482,6 +483,35 @@ describe('Submenu becomes disabled after being rendered', () => {
     utils.expectMenuToBeOpen(true, menuOptions);
   });
 
+  test('Focus inside the submenu is found without relying on bubbled focus events', () => {
+    const getMenu = (disabled) => (
+      <ControlledMenu state="open" anchorPoint={{ x: 0, y: 0 }}>
+        <SubMenu label="Submenu" disabled={disabled}>
+          <FocusableItem>
+            {({ ref }) => (
+              <input ref={ref} data-testid="input" onFocus={(e) => e.stopPropagation()} />
+            )}
+          </FocusableItem>
+        </SubMenu>
+      </ControlledMenu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    fireEvent.click(utils.queryMenuItem('Submenu'));
+    utils.expectMenuToBeOpen(true, submenuOptions);
+    const input = screen.getByTestId('input');
+    act(() => input.focus());
+
+    // When the window loses focus, the element is blurred but remains the active element
+    fireEvent.blur(input);
+    expect(input).toHaveFocus();
+    utils.expectMenuToBeOpen(true, menuOptions);
+
+    rerender(getMenu(true));
+    utils.expectMenuToBeOpen(false, submenuOptions);
+    utils.expectMenuToHaveFocus(menuOptions);
+  });
+
   test('Pending hover of a sibling item is not cancelled', async () => {
     const getMenu = (disabled) => (
       <Menu menuButton={<MenuButton>Menu</MenuButton>} submenuCloseDelay={100}>
@@ -537,6 +567,9 @@ describe('Submenu becomes disabled after being rendered', () => {
     utils.expectMenuToBeInTheDocument(false, { name: 'Other' });
     expect(otherItem).toHaveAttribute('tabindex', '-1');
     expect(onChange).not.toHaveBeenCalled();
+    // Same as the pointer resting on a disabled item
+    utils.expectMenuToBeOpen(false, submenuOptions);
+    utils.expectMenuToHaveFocus(menuOptions);
   });
 });
 
