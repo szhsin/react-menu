@@ -483,7 +483,31 @@ describe('Submenu becomes disabled after being rendered', () => {
     utils.expectMenuToBeOpen(true, menuOptions);
   });
 
-  test('Focus inside the submenu is found without relying on bubbled focus events', () => {
+  test.each([false, true])(
+    'Focus is moved to the menu when the focused item is removed (portal = %s)',
+    (portal) => {
+      const getMenu = (hasItem) => (
+        <Menu menuButton={<MenuButton>Menu</MenuButton>}>
+          <SubMenu label="Submenu" disabled={!hasItem} portal={portal}>
+            {hasItem && <MenuItem>First</MenuItem>}
+          </SubMenu>
+        </Menu>
+      );
+
+      const { rerender } = render(getMenu(true));
+      utils.clickMenuButton();
+      fireEvent.click(utils.queryMenuItem('Submenu'));
+      const item = utils.queryMenuItem('First');
+      act(() => item.focus());
+
+      // Removing the focused item moves focus to the submenu, which is closed at the same time
+      rerender(getMenu(false));
+      utils.expectMenuToBeOpen(false, submenuOptions);
+      utils.expectMenuToHaveFocus(menuOptions);
+    }
+  );
+
+  test('Focus is moved to the menu regardless of focus events in the submenu', () => {
     const getMenu = (disabled) => (
       <ControlledMenu state="open" anchorPoint={{ x: 0, y: 0 }}>
         <SubMenu label="Submenu" disabled={disabled}>
@@ -567,9 +591,6 @@ describe('Submenu becomes disabled after being rendered', () => {
     utils.expectMenuToBeInTheDocument(false, { name: 'Other' });
     expect(otherItem).toHaveAttribute('tabindex', '-1');
     expect(onChange).not.toHaveBeenCalled();
-    // Same as the pointer resting on a disabled item
-    utils.expectMenuToBeOpen(false, submenuOptions);
-    utils.expectMenuToHaveFocus(menuOptions);
   });
 });
 
