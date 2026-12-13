@@ -1,5 +1,14 @@
 import { createRef, useState, useEffect } from 'react';
-import { Menu, MenuItem, FocusableItem, MenuButton, SubMenu } from './entry';
+import {
+  Menu,
+  ControlledMenu,
+  MenuItem,
+  MenuHeader,
+  MenuRadioGroup,
+  FocusableItem,
+  MenuButton,
+  SubMenu
+} from './entry';
 import { fireEvent, waitFor, screen, act } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import * as utils from './utils';
@@ -311,6 +320,278 @@ test('Submenu is disabled', () => {
   fireEvent.keyDown(utils.queryMenu(), { key: 'ArrowDown' });
   utils.expectMenuItemToBeHover(utils.queryMenuItem('Two'), true);
   utils.expectMenuItemToBeHover(submenuItem, false);
+});
+
+describe('Submenu becomes disabled after being rendered', () => {
+  const menuOptions = { name: 'Menu' };
+  const submenuOptions = { name: 'Submenu' };
+  const nestedOptions = { name: 'Nested' };
+
+  test.each([false, true])('Open submenu is closed (portal = %s)', async (portal) => {
+    const onChange = jest.fn();
+    const onNestedChange = jest.fn();
+    const onRadioChange = jest.fn();
+    const getMenu = (disabled) => (
+      <Menu menuButton={<MenuButton>Menu</MenuButton>}>
+        <MenuItem>One</MenuItem>
+        <SubMenu label="Submenu" disabled={disabled} portal={portal} onMenuChange={onChange}>
+          <MenuRadioGroup value="apple" onRadioChange={onRadioChange}>
+            <MenuItem type="radio" value="apple">
+              Apple
+            </MenuItem>
+            <MenuItem type="radio" value="orange">
+              Orange
+            </MenuItem>
+          </MenuRadioGroup>
+          <SubMenu label="Nested" onMenuChange={onNestedChange}>
+            <MenuItem>Deep</MenuItem>
+          </SubMenu>
+        </SubMenu>
+      </Menu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    utils.clickMenuButton();
+    const submenuItem = utils.queryMenuItem('Submenu');
+    fireEvent.click(submenuItem);
+    fireEvent.click(utils.queryMenuItem('Nested'));
+    await waitFor(() => utils.expectMenuToHaveFocus(nestedOptions));
+
+    // Submenu and its nested submenu are closed but kept mounted
+    rerender(getMenu(true));
+    utils.expectMenuToBeOpen(false, submenuOptions);
+    utils.expectMenuToBeOpen(false, nestedOptions);
+    expect(onChange).toHaveBeenLastCalledWith({ open: false });
+    expect(onNestedChange).toHaveBeenLastCalledWith({ open: false });
+    expect(screen.getByRole('menuitemradio', { name: 'Orange', hidden: true })).not.toBeVisible();
+    utils.expectToBeDisabled(submenuItem, true);
+    utils.expectMenuItemToBeHover(submenuItem, false);
+    expect(submenuItem).toHaveAttribute('aria-expanded', 'false');
+
+    // Focus is moved to the parent menu which stays open and usable
+    utils.expectMenuToBeOpen(true, menuOptions);
+    utils.expectMenuToHaveFocus(menuOptions);
+    fireEvent.keyDown(utils.queryMenu(menuOptions), { key: 'ArrowDown' });
+    utils.expectMenuItemToBeHover(utils.queryMenuItem('One'), true);
+
+    // Submenu stays closed after being enabled until it is opened again
+    rerender(getMenu(false));
+    utils.expectMenuToBeOpen(false, submenuOptions);
+    utils.expectMenuItemToBeHover(submenuItem, false);
+    fireEvent.click(submenuItem);
+    utils.expectMenuToBeOpen(true, submenuOptions);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Orange' }));
+    expect(onRadioChange).toHaveBeenCalledTimes(1);
+  });
+
+  test('Open submenu is closed with transition', async () => {
+    const getMenu = (disabled) => (
+      <Menu menuButton={<MenuButton>Menu</MenuButton>} transition transitionTimeout={20}>
+        <SubMenu label="Submenu" disabled={disabled}>
+          <MenuItem>First</MenuItem>
+        </SubMenu>
+      </Menu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    utils.clickMenuButton();
+    fireEvent.click(utils.queryMenuItem('Submenu'));
+    await waitFor(() => utils.expectMenuToHaveFocus(submenuOptions));
+
+    rerender(getMenu(true));
+    utils.expectMenuToHaveState('closing', true, submenuOptions);
+    utils.expectMenuToHaveFocus(menuOptions);
+    await waitFor(() => utils.expectMenuToHaveState('closed', true, submenuOptions));
+  });
+
+  test('Pending open by hovering is cancelled', async () => {
+    const onChange = jest.fn();
+    const getMenu = (disabled) => (
+      <Menu menuButton={<MenuButton>Menu</MenuButton>} submenuOpenDelay={90}>
+        <SubMenu label="Submenu" disabled={disabled} onMenuChange={onChange}>
+          <MenuItem>First</MenuItem>
+        </SubMenu>
+      </Menu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    utils.clickMenuButton();
+    const submenuItem = utils.queryMenuItem('Submenu');
+    fireEvent.pointerMove(submenuItem);
+    utils.expectMenuItemToBeHover(submenuItem, true);
+
+    rerender(getMenu(true));
+    await utils.delayFor(150);
+    utils.expectMenuToBeInTheDocument(false, submenuOptions);
+    utils.expectMenuItemToBeHover(submenuItem, false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('Focus returns to menu button when the menu is closed at the same time', async () => {
+    const TestMenu = () => {
+      const [disabled, setDisabled] = useState(false);
+      return (
+        <Menu menuButton={<MenuButton>Menu</MenuButton>}>
+          <SubMenu label="Submenu" disabled={disabled}>
+            <MenuItem onClick={() => setDisabled(true)}>First</MenuItem>
+          </SubMenu>
+        </Menu>
+      );
+    };
+
+    render(<TestMenu />);
+    utils.clickMenuButton();
+    const submenuItem = utils.queryMenuItem('Submenu');
+    fireEvent.click(submenuItem);
+    await waitFor(() => utils.expectMenuToHaveFocus(submenuOptions));
+    fireEvent.keyDown(utils.queryMenu(submenuOptions), { key: 'ArrowDown' });
+    const item = utils.queryMenuItem('First');
+    expect(item).toHaveFocus();
+
+    fireEvent.keyDown(item, { key: 'Enter' });
+    utils.expectMenuToBeOpen(false, menuOptions);
+    utils.expectToBeDisabled(submenuItem, true);
+    expect(screen.getByRole('button')).toHaveFocus();
+  });
+
+  test('Focus is not moved when it is outside the submenu', () => {
+    const getMenu = (disabled) => (
+      <Menu menuButton={<MenuButton>Menu</MenuButton>}>
+        <MenuHeader>
+          <input data-testid="input" />
+        </MenuHeader>
+        <SubMenu label="Submenu" disabled={disabled}>
+          <MenuItem>First</MenuItem>
+        </SubMenu>
+      </Menu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    utils.clickMenuButton();
+    const submenuItem = utils.queryMenuItem('Submenu');
+    fireEvent.keyDown(utils.queryMenu(menuOptions), { key: 'ArrowDown' });
+    expect(submenuItem).toHaveFocus();
+
+    // Submenu item stays hovered when focus moves to a non-item element in the menu
+    const input = screen.getByTestId('input');
+    act(() => input.focus());
+    utils.expectMenuItemToBeHover(submenuItem, true);
+
+    rerender(getMenu(true));
+    utils.expectMenuItemToBeHover(submenuItem, false);
+    expect(input).toHaveFocus();
+    utils.expectMenuToBeOpen(true, menuOptions);
+  });
+
+  test.each([false, true])(
+    'Focus is moved to the menu when the focused item is removed (portal = %s)',
+    (portal) => {
+      const getMenu = (hasItem) => (
+        <Menu menuButton={<MenuButton>Menu</MenuButton>}>
+          <SubMenu label="Submenu" disabled={!hasItem} portal={portal}>
+            {hasItem && <MenuItem>First</MenuItem>}
+          </SubMenu>
+        </Menu>
+      );
+
+      const { rerender } = render(getMenu(true));
+      utils.clickMenuButton();
+      fireEvent.click(utils.queryMenuItem('Submenu'));
+      const item = utils.queryMenuItem('First');
+      act(() => item.focus());
+
+      // Removing the focused item moves focus to the submenu, which is closed at the same time
+      rerender(getMenu(false));
+      utils.expectMenuToBeOpen(false, submenuOptions);
+      utils.expectMenuToHaveFocus(menuOptions);
+    }
+  );
+
+  test('Focus is moved to the menu regardless of focus events in the submenu', () => {
+    const getMenu = (disabled) => (
+      <ControlledMenu state="open" anchorPoint={{ x: 0, y: 0 }}>
+        <SubMenu label="Submenu" disabled={disabled}>
+          <FocusableItem>
+            {({ ref }) => (
+              <input ref={ref} data-testid="input" onFocus={(e) => e.stopPropagation()} />
+            )}
+          </FocusableItem>
+        </SubMenu>
+      </ControlledMenu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    fireEvent.click(utils.queryMenuItem('Submenu'));
+    utils.expectMenuToBeOpen(true, submenuOptions);
+    const input = screen.getByTestId('input');
+    act(() => input.focus());
+
+    // When the window loses focus, the element is blurred but remains the active element
+    fireEvent.blur(input);
+    expect(input).toHaveFocus();
+    utils.expectMenuToBeOpen(true, menuOptions);
+
+    rerender(getMenu(true));
+    utils.expectMenuToBeOpen(false, submenuOptions);
+    utils.expectMenuToHaveFocus(menuOptions);
+  });
+
+  test('Pending hover of a sibling item is not cancelled', async () => {
+    const getMenu = (disabled) => (
+      <Menu menuButton={<MenuButton>Menu</MenuButton>} submenuCloseDelay={100}>
+        <SubMenu label="Submenu">
+          <MenuItem>First</MenuItem>
+        </SubMenu>
+        <SubMenu label="Other" disabled={disabled}>
+          <MenuItem>Second</MenuItem>
+        </SubMenu>
+        <MenuItem>One</MenuItem>
+      </Menu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    utils.clickMenuButton();
+    fireEvent.click(utils.queryMenuItem('Submenu'));
+    utils.expectMenuToBeOpen(true, submenuOptions);
+
+    // Hovering a sibling item is delayed while a submenu is open
+    const item = utils.queryMenuItem('One');
+    fireEvent.pointerMove(item);
+    utils.expectMenuItemToBeMouseOver(item, true);
+
+    rerender(getMenu(true));
+    await waitFor(() => utils.expectMenuItemToBeHover(item, true));
+    await waitFor(() => utils.expectMenuToBeOpen(false, submenuOptions));
+  });
+
+  test('Pending open delayed by another open submenu is cancelled', async () => {
+    const onChange = jest.fn();
+    const getMenu = (disabled) => (
+      <Menu menuButton={<MenuButton>Menu</MenuButton>} submenuOpenDelay={0} submenuCloseDelay={100}>
+        <SubMenu label="Submenu">
+          <MenuItem>First</MenuItem>
+        </SubMenu>
+        <SubMenu label="Other" disabled={disabled} onMenuChange={onChange}>
+          <MenuItem>Second</MenuItem>
+        </SubMenu>
+      </Menu>
+    );
+
+    const { rerender } = render(getMenu(false));
+    utils.clickMenuButton();
+    fireEvent.click(utils.queryMenuItem('Submenu'));
+    utils.expectMenuToBeOpen(true, submenuOptions);
+
+    // Hovering another submenu item is delayed while a submenu is open
+    const otherItem = utils.queryMenuItem('Other');
+    fireEvent.pointerMove(otherItem);
+
+    rerender(getMenu(true));
+    await utils.delayFor(250);
+    utils.expectMenuToBeInTheDocument(false, { name: 'Other' });
+    expect(otherItem).toHaveAttribute('tabindex', '-1');
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
 
 test('ref is forwarded to <Menu>, <MenuButton>, <MenuItem> and <SubMenu>', () => {
