@@ -59,6 +59,7 @@ const SubMenu = /*#__PURE__*/withHovering.withHovering('SubMenu', function SubMe
   const isDisabled = !!disabled;
   const isOpen = utils.isMenuOpen(state);
   const containerRef = react.useRef(null);
+  const disabledRef = react.useRef(isDisabled);
   const [timerId] = react.useState({
     v: 0
   });
@@ -76,6 +77,7 @@ const SubMenu = /*#__PURE__*/withHovering.withHovering('SubMenu', function SubMe
   };
   const setHover = () => !isHovering && !isDisabled && dispatch(constants.HoverActionTypes.SET, itemRef.current);
   const delayOpen = delay => {
+    if (disabledRef.current) return;
     setHover();
     if (!openTrigger) timerId.v = setTimeout(() => utils.batchedUpdates(openMenu), Math.max(delay, 0));
   };
@@ -133,6 +135,20 @@ const SubMenu = /*#__PURE__*/withHovering.withHovering('SubMenu', function SubMe
       toggleMenu(false);
     }
   }, [isHovering, isParentOpen, toggleMenu, itemRef]);
+  react.useEffect(() => {
+    disabledRef.current = isDisabled;
+    if (!isDisabled) return;
+    clearTimeout(timerId.v);
+    timerId.v = 0;
+    if (isHovering) {
+      const parentMenu = parentMenuRef.current;
+      const activeElt = document.activeElement;
+      if (rootMenuRef.current.contains(activeElt) && (containerRef.current.contains(activeElt) || !parentMenu.contains(activeElt))) {
+        parentMenu.focus(constants.noScrollFocus);
+      }
+      dispatch(constants.HoverActionTypes.UNSET, itemRef.current);
+    }
+  }, [isDisabled, isHovering, timerId, rootMenuRef, parentMenuRef, dispatch, itemRef]);
   react.useImperativeHandle(instanceRef, () => ({
     openMenu: (...args) => {
       isParentOpen && openMenu(...args);

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { MenuList } from './MenuList.mjs';
 import { jsxs, jsx } from 'react/jsx-runtime';
 import { withHovering } from '../utils/withHovering.mjs';
-import { SettingsContext, MenuListContext, MenuListItemContext, roleNone, roleMenuitem, menuClass, menuItemClass, subMenuClass, HoverActionTypes, Keys, FocusPositions } from '../utils/constants.mjs';
+import { SettingsContext, MenuListContext, MenuListItemContext, noScrollFocus, HoverActionTypes, roleNone, roleMenuitem, menuClass, menuItemClass, subMenuClass, Keys, FocusPositions } from '../utils/constants.mjs';
 import { useMenuStateAndFocus } from '../hooks/useMenuStateAndFocus.mjs';
 import { useMouseOver } from '../hooks/useMouseOver.mjs';
 import { useItemEffect } from '../hooks/useItemEffect.mjs';
@@ -57,6 +57,7 @@ const SubMenu = /*#__PURE__*/withHovering('SubMenu', function SubMenu({
   const isDisabled = !!disabled;
   const isOpen = isMenuOpen(state);
   const containerRef = useRef(null);
+  const disabledRef = useRef(isDisabled);
   const [timerId] = useState({
     v: 0
   });
@@ -74,6 +75,7 @@ const SubMenu = /*#__PURE__*/withHovering('SubMenu', function SubMenu({
   };
   const setHover = () => !isHovering && !isDisabled && dispatch(HoverActionTypes.SET, itemRef.current);
   const delayOpen = delay => {
+    if (disabledRef.current) return;
     setHover();
     if (!openTrigger) timerId.v = setTimeout(() => batchedUpdates(openMenu), Math.max(delay, 0));
   };
@@ -131,6 +133,20 @@ const SubMenu = /*#__PURE__*/withHovering('SubMenu', function SubMenu({
       toggleMenu(false);
     }
   }, [isHovering, isParentOpen, toggleMenu, itemRef]);
+  useEffect(() => {
+    disabledRef.current = isDisabled;
+    if (!isDisabled) return;
+    clearTimeout(timerId.v);
+    timerId.v = 0;
+    if (isHovering) {
+      const parentMenu = parentMenuRef.current;
+      const activeElt = document.activeElement;
+      if (rootMenuRef.current.contains(activeElt) && (containerRef.current.contains(activeElt) || !parentMenu.contains(activeElt))) {
+        parentMenu.focus(noScrollFocus);
+      }
+      dispatch(HoverActionTypes.UNSET, itemRef.current);
+    }
+  }, [isDisabled, isHovering, timerId, rootMenuRef, parentMenuRef, dispatch, itemRef]);
   useImperativeHandle(instanceRef, () => ({
     openMenu: (...args) => {
       isParentOpen && openMenu(...args);
