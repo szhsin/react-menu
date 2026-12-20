@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect } from 'react';
 import { useTheme } from '../store';
 
-export const version = '4.5.1';
-export const build = '146';
+// Set by the gh-pages workflow when the website is deployed
+export const version = process.env.NEXT_PUBLIC_VERSION || '0.0.0';
+export const build = process.env.NEXT_PUBLIC_BUILD || 'dev';
 
 export const bem = (block, element, modifiers = {}) => {
   let blockElement = element ? `${block}__${element}` : block;

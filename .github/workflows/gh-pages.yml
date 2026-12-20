@@ -57,6 +57,13 @@ jobs:
       - name: Install website dependencies
         run: npm ci
 
+      # Build numbers continue from 146, the last manually numbered build
+      - name: Set website version and build number
+        run: |
+          version=$(npm view @szhsin/react-menu version)
+          echo "NEXT_PUBLIC_VERSION=$version" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_BUILD=$((GITHUB_RUN_NUMBER + 146))" >> "$GITHUB_ENV"
+
       - name: Build website
         run: npm run build
 
