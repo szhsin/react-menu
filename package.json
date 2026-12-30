@@ -35,7 +35,7 @@
     "pret": "prettier -c .",
     "pret:fix": "prettier -w .",
     "types": "cd types && tsc",
-    "eg": "npm run dev --prefix example"
+    "eg": "npm run dev --prefix website"
   },
   "peerDependencies": {
     "react": ">=16.14.0",

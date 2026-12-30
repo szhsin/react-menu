@@ -5,7 +5,7 @@ node_modules/
 build/
 .next/
 _next/
-example/out/
+website/out/
 
 # tests
 coverage/

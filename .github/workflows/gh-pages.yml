@@ -29,7 +29,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: ./example
+        working-directory: ./website
 
     environment:
       name: github-pages
@@ -48,7 +48,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            example/package-lock.json
+            website/package-lock.json
 
       - name: Install root dependencies
         working-directory: .
@@ -73,7 +73,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: ./example/out
+          path: ./website/out
 
       - name: Deploy to GitHub Pages
         id: deployment

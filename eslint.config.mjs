@@ -62,7 +62,7 @@ export default [
     }
   },
   {
-    files: ['example/**/*'],
+    files: ['website/**/*'],
     rules: {
       'react/display-name': 0
     }
