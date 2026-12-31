@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { basePath } from '../../next.config';
+import { basePath } from '../../basePath';
 import { useTheme } from '../store';
 import { version, build } from '../utils';
 
