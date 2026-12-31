@@ -1,5 +1,6 @@
 const { execSync } = require('node:child_process');
 const path = require('node:path');
+const { basePath } = require('./basePath');
 
 // GitHub sets the run number in the deploy workflow. Local builds use the defaults in src/utils.
 // Next.js also loads this file in its build workers, which inherit the values set here.
@@ -15,7 +16,7 @@ if (runNumber && !process.env.NEXT_PUBLIC_VERSION) {
 module.exports = {
   reactStrictMode: true,
   output: 'export',
-  basePath: '/react-menu',
+  basePath,
   turbopack: {
     root: path.join(__dirname, '..')
   }

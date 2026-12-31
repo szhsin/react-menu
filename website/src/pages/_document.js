@@ -1,5 +1,5 @@
 import Document, { Html, Head, Main, NextScript } from 'next/document';
-import { basePath } from '../../next.config';
+import { basePath } from '../../basePath';
 import { bem } from '../utils';
 
 class MyDocument extends Document {

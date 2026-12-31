@@ -16,7 +16,7 @@ import {
 } from '@szhsin/react-menu';
 import { withPresetProps, useLayoutEffect } from '../utils';
 import { toastState, useDomInfo, useTheme } from '../store';
-import { basePath } from '../../next.config';
+import { basePath } from '../../basePath';
 import { TableContents } from './TableContents';
 import { Example } from './Example';
 import { HashHeading } from './HashHeading';

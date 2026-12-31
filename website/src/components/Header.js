@@ -2,7 +2,7 @@ import React from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { useSnapshot } from 'reactish-state';
-import { basePath } from '../../next.config';
+import { basePath } from '../../basePath';
 import { bem } from '../utils';
 import { isTocOpenState, showBannerState, useTheme } from '../store';
 import { Logo } from './Logo';
