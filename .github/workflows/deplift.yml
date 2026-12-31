@@ -7,7 +7,7 @@ on:
 
 jobs:
   deplift:
-    uses: szhsin/deplift-action/.github/workflows/deplift.yml@v2
+    uses: szhsin/shared-workflows/.github/workflows/deplift.yml@v2
     permissions:
       contents: write
       pull-requests: write

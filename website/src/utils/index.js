@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect } from 'react';
 import { useTheme } from '../store';
 
-// Set by the gh-pages workflow when the website is deployed
+// Set in next.config.js when the website is deployed
 export const version = process.env.NEXT_PUBLIC_VERSION || '0.0.0';
 export const build = process.env.NEXT_PUBLIC_BUILD || 'dev';
 
